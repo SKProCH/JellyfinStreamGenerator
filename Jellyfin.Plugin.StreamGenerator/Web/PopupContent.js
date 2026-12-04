@@ -2,7 +2,7 @@ var showStreamGeneratorPopup = function (itemId, serverId) {
     const apiClient = window.ApiClient;
     const getItemId = value => typeof value === 'string' ? value : (typeof (value?.Id || value?.id) === 'string' ? (value.Id || value.id) : null);
     const locationMatch = (window.location.hash + window.location.search).match(/[?&#](?:id|itemId)=([0-9a-f-]{32,36})/i);
-    const normalizedItemId = locationMatch ? locationMatch[1] : getItemId(itemId);
+    let normalizedItemId = getItemId(itemId) || (locationMatch ? locationMatch[1] : null);
 
     if (!apiClient) {
         console.error('StreamGenerator: Jellyfin ApiClient is not available');
@@ -48,11 +48,18 @@ var showStreamGeneratorPopup = function (itemId, serverId) {
         return;
     }
 
+    const getMediaItem = item => item?.MediaSources?.length ? Promise.resolve(item) : item?.Type === 'Series' ? apiClient.getJSON(apiClient.getUrl('Shows/' + item.Id + '/Episodes', {
+        UserId: apiClient.getCurrentUserId(),
+        Limit: 1,
+        Fields: 'MediaSources,MediaStreams'
+    })).then(result => result?.Items?.[0]) : Promise.resolve(item);
+
     Promise.all([
-        apiClient.getItem(apiClient.getCurrentUserId(), normalizedItemId),
+        apiClient.getItem(apiClient.getCurrentUserId(), normalizedItemId).then(getMediaItem),
         apiClient.getJSON(apiClient.getUrl('StreamGenerator/Settings')).catch(() => ({})),
         apiClient.getJSON(apiClient.getUrl('Users/' + apiClient.getCurrentUserId())).catch(() => ({}))
     ]).then(([item, settings, user]) => {
+        normalizedItemId = getItemId(item) || normalizedItemId;
         if (!item?.MediaSources?.length) {
             showToast('Cannot get media sources for this item.');
             return;
