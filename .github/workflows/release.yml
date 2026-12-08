@@ -72,7 +72,6 @@ jobs:
                     tag_name: ${{ github.ref_name }}
                     files: ./release-assets/*.zip
                     fail_on_unmatched_files: true
-                    generate_release_notes: true
                     prerelease: false
     
     publish-manifest:
@@ -103,10 +102,10 @@ jobs:
                     CHANGELOG=$(gh release view "$GITHUB_REF_NAME" \
                       --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""')
                     if [[ -z "${CHANGELOG//[[:space:]]/}" ]]; then
+                      CHANGELOG=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+                        -f tag_name="$GITHUB_REF_NAME" --jq '.body')
                       gh release edit "$GITHUB_REF_NAME" \
-                        --repo "$GITHUB_REPOSITORY" --generate-notes
-                      CHANGELOG=$(gh release view "$GITHUB_REF_NAME" \
-                        --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""')
+                        --repo "$GITHUB_REPOSITORY" --notes="$CHANGELOG"
                     fi
                     mkdir -p pages/artifacts
                     PAGES_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
